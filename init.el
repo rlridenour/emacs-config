@@ -77,9 +77,11 @@
   ;; Save the buffer even if the window change results in the same buffer
   (buffer-guardian-save-on-same-buffer-window-change t)
   ;; Non-nil to enable verbose mode to log when a buffer is automatically saved
+  ;; Don't save when the Emacs frame loses focus.
+  (buffer-guardian-save-on-focus-loss)
   (buffer-guardian-verbose nil)
   ;; Save all buffers after N seconds of user idle time. (Disabled by default)
-  ;; (buffer-guardian-save-all-buffers-idle 30)
+  (buffer-guardian-save-all-buffers-idle 30)
   :hook
   (after-init . buffer-guardian-mode))
 
@@ -1764,24 +1766,31 @@ matches 26f-midterm-exam.pdf).  Prompts if more than one file matches."
 (use-package burnish
   :custom
   (burnish-export-functions '((html . burnish-export-html)
-				(md . burnish-export-md)
-				(odt . burnish-export-odt)
-				(info . burnish-export-info)
-				(latex-pdf . burnish-export-latex-pdf)
-				(typst-pdf . burnish-export-typst-pdf)
-				(mosaic-pdf . burnish-export-mosaic-pdf )))
+						    (md . burnish-export-md)
+						    (odt . burnish-export-odt)
+						    (info . burnish-export-info)
+						    (latex-pdf . burnish-export-latex-pdf)
+						    (typst-pdf . burnish-export-typst-pdf)
+						    (mosaic-pdf . burnish-export-mosaic-pdf )))
   :config
   (defun burnish-export-typst-pdf ()
     "Export Org file to Typst PDF and view."
     (let ((basename (file-name-sans-extension (buffer-file-name))))
 	(org-rlr-typst-export-to-pdf)
 	(rlr/browse-url-macos-background (file-name-with-extension basename "pdf"))))
-  
+
   (defun burnish-export-mosaic-pdf ()
-    "Export Org file to Typst PDF and view."
+    "Export Org file to Typst Mosaic PDF and view."
     (let ((basename (file-name-sans-extension (buffer-file-name))))
-      (org-rlr-mosaic-export-to-pdf)
-	(rlr/browse-url-macos-background (file-name-with-extension basename "pdf")))))
+	(org-rlr-mosaic-export-to-pdf)
+	(rlr/browse-url-macos-background (file-name-with-extension basename "pdf"))))
+
+  (defun rlr/burnish-start ()
+    (interactive)
+    (call-interactively #'burnish-select-backend)
+    (revert-buffer t t)
+    (burnish-mode))
+  :hook (org-mode . burnish-mode))
 
 (use-package oc
   :ensure nil
@@ -2348,21 +2357,24 @@ The file lives in the system temp directory and is deleted when Emacs exits."
     ("vv" rlr/org-export-html-to-browser "view in browser")
     ("d1" denote-link "link to note"))
    "Typst"
-   (("m" rlr/org-mktypst "Article")
+   (
+    ;; ("m" rlr/org-mktypst "Article")
     ("h" make-typst-handout "Handout")
-    ("wt" rlr/org-rlr-typst-export-and-watch "Start Typst Watch")
-    ("wT" rlr/org-rlr-typst-stop-watch "Stop Typst Watch")
-    ("wl" rlr/org-rlr-typst-list-watches "List Typst Watches")
+    ;; ("wt" rlr/org-rlr-typst-export-and-watch "Start Typst Watch")
+    ;; ("wT" rlr/org-rlr-typst-stop-watch "Stop Typst Watch")
+    ;; ("wl" rlr/org-rlr-typst-list-watches "List Typst Watches")
     ("y" make-typst-syllabus "Syllabus")
     ("x" org-exam-export-to-pdf "Exam")
     ("X" org-exam-export-versions-to-pdf "Exam Versions")
     ("o" rlr/org-open-pdf "View PDF")
-    ("b" rlr-create-typst-bib "Create bib file"))
+    ("fb" rlr-create-typst-bib "Create bib file"))
    "Other"
-   (("l" rlr/org-mkmosaic "Mosaic")
-    ("wm" rlr/org-rlr-mosaic-export-and-watch "Start Mosaic Watch")
-    ("wM" rlr/org-rlr-mosaic-stop-watch "Stop Mosaic Watch")
-    ("wL" rlr/org-rlr-mosaic-list-watches "List Mosaic Watches")
+   (
+    ("b" rlr/burnish-start "Burnish")
+    ;; ("l" rlr/org-mkmosaic "Mosaic")
+    ;; ("wm" rlr/org-rlr-mosaic-export-and-watch "Start Mosaic Watch")
+    ;; ("wM" rlr/org-rlr-mosaic-stop-watch "Stop Mosaic Watch")
+    ;; ("wL" rlr/org-rlr-mosaic-list-watches "List Mosaic Watches")
     ("L" orglatex/body "LaTeX")
     ("S" slipshow/body "Slipshow")
     ("H" make-html "HTML"))))
