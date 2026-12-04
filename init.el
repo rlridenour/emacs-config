@@ -31,7 +31,7 @@
   (exec-path-from-shell-initialize))
 
 (defconst rr-cache-dir (expand-file-name "~/.cache/emacs/"
-				 "The directory for Emacs activity files."))
+					   "The directory for Emacs activity files."))
 
 (defconst rr-backup-dir (concat rr-cache-dir "backup/")
   "The directory for Emacs backup files.")
@@ -39,14 +39,15 @@
 (defconst rr-org-dir (expand-file-name "~/Library/Mobile Documents/com~apple~CloudDocs/org/")
   "The directory for my org files.")
 
-(defconst rr-agenda-dir (expand-file-name "~/Library/Mobile Documents/com~apple~CloudDocs/org/agenda/")
-  "The directory for my org agenda files.")
+;; (defconst rr-agenda-dir (expand-file-name "~/Library/Mobile Documents/com~apple~CloudDocs/org/agenda/"))
+  (defconst rr-agenda-dir (expand-file-name "~/Library/Mobile Documents/iCloud~com~appsonthemove~beorg/Documents/org/")
+    "The directory for my org agenda files.")
 
-(defconst rr-notes-dir
-  (expand-file-name "~/Library/Mobile Documents/com~apple~CloudDocs/Documents/notes/"))
+  (defconst rr-notes-dir
+    (expand-file-name "~/Library/Mobile Documents/com~apple~CloudDocs/Documents/notes/"))
 
-(defconst rr-journelly-file
-  (expand-file-name "~/Library/Mobile Documents/iCloud~com~xenodium~Journelly/Documents/Journelly.org"))
+  (defconst rr-journelly-file
+    (expand-file-name "~/Library/Mobile Documents/iCloud~com~xenodium~Journelly/Documents/Journelly.org"))
 
 ;;;; Create directories if non-existing
 (dolist (dir (list rr-cache-dir
