@@ -3,6 +3,14 @@
 ;;  (setq package-enable-at-startup nil)
 (setq inhibit-default-init nil)
 
+;; Keep automatic activation enabled and use the compiled quickstart cache.
+(setq package-enable-at-startup t
+      package-quickstart t)
+
+;; Optional: relocate the quickstart file out of the top-level directory.
+(setq package-quickstart-file
+       (expand-file-name "var/package-quickstart.el" user-emacs-directory))
+
 (customize-set-variable 'native-comp-speed 2)
 (customize-set-variable 'native-comp-deferred-compilation t)
 

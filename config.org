@@ -24,6 +24,17 @@ Set the header and prevent package initialization.
 #+end_src
 
 ** Performance
+*** Package-Quickstart
+
+#+begin_src emacs-lisp
+;; Keep automatic activation enabled and use the compiled quickstart cache.
+(setq package-enable-at-startup t
+      package-quickstart t)
+
+;; Optional: relocate the quickstart file out of the top-level directory.
+(setq package-quickstart-file
+       (expand-file-name "var/package-quickstart.el" user-emacs-directory))
+#+end_src
 
 *** Native Comp
 
