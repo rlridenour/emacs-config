@@ -1026,146 +1026,6 @@ The file is opened in a temporary buffer that is killed after export."
   ("C-c H v" . helpful-variable)
   ("C-c H k" . helpful-key))
 
-(defun insert-date-string ()
-  "Insert current date yyyymmdd."
-  (interactive)
-  (insert (format-time-string "%Y%m%d")))
-
-(defun insert-standard-date ()
-  "Inserts standard date time string."
-  (interactive)
-  (insert (format-time-string "%B %e, %Y")))
-
-(defun insert-blog-date ()
-  (interactive)
-  (insert (format-time-string "%Y-%m-%d-")))
-
-(bind-keys
- ("C-c d s" . insert-date-string)
- ("C-c d d" . insert-standard-date)
- ("C-c d b" . insert-blog-date))
-
-(defun rr/wrap-at-sentences ()
-  "Fills the current paragraph, but starts each sentence on a new line."
-  (interactive)
-  (save-excursion
-    ;; Select the entire paragraph.
-    (mark-paragraph)
-    ;; Move to the start of the paragraph.
-    (goto-char (region-beginning))
-    ;; Record the location of the end of the paragraph.
-    (setq end-of-paragraph (region-end))
-    ;; Wrap lines with hard newlines.
-    (let ((use-hard-newlines 't))
-	;; Loop over each sentence in the paragraph.
-	(while (< (point) end-of-paragraph)
-	  ;; Move to end of sentence.
-	  (forward-sentence)
-	  ;; Delete spaces after sentence.
-	  (just-one-space)
-	  ;; Delete preceding space.
-	  (delete-char -1)
-	  ;; Insert a newline before the next sentence.
-	  (insert "\n")
-	  ))))
-
-(defun dos2unix ()
-  "Replace DOS eolns CR LF with Unix eolns CR"
-  (interactive)
-  (goto-char (point-min))
-  (while (search-forward (string ?\C-m) nil t) (replace-match "\n")))
-
-(defun strip-url-tracking (url)
-  "Strip common tracking parameters from URL."
-  (let* ((tracking-params '("utm_source" "utm_medium" "utm_campaign"
-			      "utm_term" "utm_content" "utm_id"
-			      "fbclid" "gclid" "gad_source"
-			      "mc_cid" "mc_eid" "ref" "source"
-			      "_ga" "_gl" "msclkid" "twclid"))
-	   (parsed (url-generic-parse-url url))
-	   (query (url-filename parsed)))
-    (if (string-match "\\?" query)
-	  (let* ((path (substring query 0 (match-beginning 0)))
-		 (qs (substring query (match-end 0)))
-		 (params (split-string qs "&"))
-		 (clean (seq-filter
-			 (lambda (p)
-			   (not (member (car (split-string p "="))
-					tracking-params)))
-			 params))
-		 (new-qs (string-join clean "&"))
-		 (new-file (if (string-empty-p new-qs)
-			       path
-			     (concat path "?" new-qs))))
-	    (setf (url-filename parsed) new-file)
-	    (url-recreate-url parsed))
-	url)))
-
-(defun strip-url-tracking-at-point ()
-  "Strip tracking params from URL at point or read from minibuffer."
-  (interactive)
-  (let* ((url (or (thing-at-point 'url t)
-		    (read-string "URL: ")))
-	   (clean (strip-url-tracking url)))
-    (message "Clean URL: %s" clean)
-    (kill-new clean)))
-
-(defun strip-url-tracking-region (beg end)
-  "Strip tracking params from all URLs in region."
-  (interactive "r")
-  (let ((text (buffer-substring-no-properties beg end)))
-    (replace-regexp-in-region
-     "https?://[^\s\n\"]+"
-     (lambda (url) (strip-url-tracking url))
-     beg end)))
-
-(defun delete-extra-blank-lines ()
-  (interactive)
-  (save-excursion)
-  (beginning-of-buffer)
-  (replace-regexp "^\n\n+" "\n"))
-
-(defun rr/insert-unicode (unicode-name)
-  "Same as C-x 8 enter UNICODE-NAME."
-  (insert-char (gethash unicode-name (ucs-names))))
-
-(defun open-line (n)
-  "Replacing builtin function"
-  (interactive "*p")
-  (end-of-line)
-  (newline n))
-
-(defun open-line-above (n)
-  (interactive "*p")
-  (beginning-of-line)
-  (newline n)
-  (previous-line n))
-
-(bind-key "C-S-o" 'open-line-above)
-
-(defun push-mark-no-activate ()
-  "Pushes `point' to `mark-ring' and does not activate the region
-     Equivalent to \\[set-mark-command] when \\[transient-mark-mode] is disabled"
-  (interactive)
-  (push-mark (point) t nil)
-  (message "Pushed mark to ring"))
-
-(bind-key "C-`" 'push-mark-no-activate)
-(bind-key "M-`" 'consult-mark)
-
-; Don't break out a separate frame for ediff
-(setq ediff-window-setup-function 'ediff-setup-windows-plain)
-
-				; Horizontal splitting really ought to be the default, honestly.
-(setq ediff-split-window-function 'split-window-horizontally)
-
-(defun rlr/browse-url-macos-background (url &optional _new-window)
-  "Open URL in the default macOS browser in the background."
-  (interactive (browse-url-interactive-arg "URL: "))
-  (start-process (concat "open " url) nil "open" "-g" url))
-
-;; (setq browse-url-browser-function #'rlr/browse-url-macos-background)
-
 ;; disable line wrap
 (add-hook 'csv-mode-hook
 	  (lambda ()
@@ -1328,6 +1188,9 @@ The file is opened in a temporary buffer that is killed after export."
  ("M-q" . reformat-paragraph)
  ("M-#" . dictionary-lookup-definition)
  ("C-c d l" . dictionary-search))
+
+(require 'rlr-editing)
+(require 'strip-url-tracking)
 
 (use-package org
   :init
@@ -1764,15 +1627,23 @@ matches 26f-midterm-exam.pdf).  Prompts if more than one file matches."
 
 (require 'ox-exam)
 
+;; Open links with browse-url without stealing focus from Emacs.
+(defun rlr/browse-url-macos-background (url &optional _new-window)
+  "Open URL in the default macOS browser in the background."
+  (interactive (browse-url-interactive-arg "URL: "))
+  (start-process (concat "open " url) nil "open" "-g" url))
+
+;; (setq browse-url-browser-function #'rlr/browse-url-macos-background)
+
 (use-package burnish
   :custom
   (burnish-export-functions '((html . burnish-export-html)
-						    (md . burnish-export-md)
-						    (odt . burnish-export-odt)
-						    (info . burnish-export-info)
-						    (latex-pdf . burnish-export-latex-pdf)
-						    (typst-pdf . burnish-export-typst-pdf)
-						    (mosaic-pdf . burnish-export-mosaic-pdf )))
+								(md . burnish-export-md)
+								(odt . burnish-export-odt)
+								(info . burnish-export-info)
+								(latex-pdf . burnish-export-latex-pdf)
+								(typst-pdf . burnish-export-typst-pdf)
+								(mosaic-pdf . burnish-export-mosaic-pdf )))
   :config
   (defun burnish-export-typst-pdf ()
     "Export Org file to Typst PDF and view."
@@ -2055,6 +1926,8 @@ matches 26f-midterm-exam.pdf).  Prompts if more than one file matches."
   ;; :bind ("C-c c" . org-timegrid-week)
   )
 
+(use-package aqui)
+
 (require 'rlr-teaching)
 (require 'rlr-org-standard-form)
 
@@ -2198,48 +2071,16 @@ body content wrapped in a #+begin_note ... #+end_note block."
   (end-of-line)
   (delete-region (region-beginning) (region-end)))
 
-(defun rlr/copy-mcq ()
-  "Copy the multiple choice question at point to the buffer in the adjacent window."
-  (interactive)
-  (save-excursion
-    (let* ((question-start
-	      (progn
-		(end-of-line)
-		(if (re-search-backward "^[0-9]+\\." nil t)
-		    (point)
-		  (error "No question found at point"))))
-	 (question-end
-	      (progn
-		(goto-char question-start)
-		(forward-line 1)
-		(if (re-search-forward "^[0-9]+\\." nil t)
-		    (match-beginning 0)
-		  (point-max))))
-	 (text (buffer-substring-no-properties question-start question-end))
-	 (target-window (next-window)))
-	(when (eq target-window (selected-window))
-	  (error "No adjacent window found"))
-	(with-selected-window target-window
-	  (goto-char (point-max))
-	  (insert text)))))
-(bind-key "H-q" #'rlr/copy-mcq)
+(require 'rlr-exam)
+;; (with-eval-after-load 'org (define-key org-mode-map (kbd "C-c m") #'rlr-exam-move-question-to-section))
 
-(defun rlr/delete-mcq-at-point ()
-  "Delete the multiple choice question at point, including all its choices."
-  (interactive)
-  (save-excursion
-    (beginning-of-line)
-    ;; If on a choice line, move up to the question line first
-    (unless (looking-at "[[:space:]]*[0-9]+\\.")
-	(re-search-backward "^[[:space:]]*[0-9]+\\." nil t))
-    (let ((start (line-beginning-position))
-	    (end (progn
-		   (forward-line 1)
-		   (if (re-search-forward "^[[:space:]]*[0-9]+\\." nil t)
-		       (match-beginning 0)
-		     (point-max)))))
-	(kill-region start end)))
-  (org-list-repair))
+(with-eval-after-load 'org
+  (bind-keys
+   :map org-mode-map
+   ("C-c q m" . rlr/move-mcq-to-section)
+   ("C-c q q" . rlr/copy-mcq)
+   ("H-q" . rlr/copy-mcq)
+   ("C-c q d" . rlr/delete-mcq-at-point)))
 
 (require 'canvas-api)
 (require 'canvas-org)
@@ -3238,6 +3079,13 @@ Calling this again on an already-watched buffer stops the old watcher first."
   ("s-," . link-hint-open-link)
   ("C-c l o" . link-hint-open-link)
   ("C-c l c" . link-hint-copy-link))
+
+(add-to-list 'package-archives '("egfx" . "https://emacs-gfx.github.io/packages/") t)
+;; M-x package-refresh-contents RET
+;; M-x package-install RET egfx-browser RET
+;; M-x egfx-install-all-native RET ;; or M-x egfx-install-native for individual modules
+(require 'egfx-browser)
+(egfx-browser-open "https://emacs-gfx.github.io")
 
 (use-package language-detection)
 

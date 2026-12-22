@@ -1783,189 +1783,6 @@ Helpful gives better contextual information in help buffers.
 #+end_src
 
 * Editing
-
-** Miscellaneous Functions
-
-Use ~C-c d d~ to insert Month, Day Year and ~C-c d s~ to insert YYYYMMDD date string.
-
-#+begin_src emacs-lisp
-  (defun insert-date-string ()
-    "Insert current date yyyymmdd."
-    (interactive)
-    (insert (format-time-string "%Y%m%d")))
-
-  (defun insert-standard-date ()
-    "Inserts standard date time string."
-    (interactive)
-    (insert (format-time-string "%B %e, %Y")))
-
-  (defun insert-blog-date ()
-    (interactive)
-    (insert (format-time-string "%Y-%m-%d-")))
-
-  (bind-keys
-   ("C-c d s" . insert-date-string)
-   ("C-c d d" . insert-standard-date)
-   ("C-c d b" . insert-blog-date))
-
-#+end_src
-
-Convert paragraph to single sentence per line.
-
-#+begin_src emacs-lisp
-  (defun rr/wrap-at-sentences ()
-    "Fills the current paragraph, but starts each sentence on a new line."
-    (interactive)
-    (save-excursion
-      ;; Select the entire paragraph.
-      (mark-paragraph)
-      ;; Move to the start of the paragraph.
-      (goto-char (region-beginning))
-      ;; Record the location of the end of the paragraph.
-      (setq end-of-paragraph (region-end))
-      ;; Wrap lines with hard newlines.
-      (let ((use-hard-newlines 't))
-	;; Loop over each sentence in the paragraph.
-	(while (< (point) end-of-paragraph)
-	  ;; Move to end of sentence.
-	  (forward-sentence)
-	  ;; Delete spaces after sentence.
-	  (just-one-space)
-	  ;; Delete preceding space.
-	  (delete-char -1)
-	  ;; Insert a newline before the next sentence.
-	  (insert "\n")
-	  ))))
-#+end_src
-
-Convert DOS line-endings to UNIX.
-
-#+begin_src emacs-lisp
-  (defun dos2unix ()
-    "Replace DOS eolns CR LF with Unix eolns CR"
-    (interactive)
-    (goto-char (point-min))
-    (while (search-forward (string ?\C-m) nil t) (replace-match "\n")))
-#+end_src
-
-Strip tracking info from URL's.
-
-#+begin_src emacs-lisp
-  (defun strip-url-tracking (url)
-    "Strip common tracking parameters from URL."
-    (let* ((tracking-params '("utm_source" "utm_medium" "utm_campaign"
-			      "utm_term" "utm_content" "utm_id"
-			      "fbclid" "gclid" "gad_source"
-			      "mc_cid" "mc_eid" "ref" "source"
-			      "_ga" "_gl" "msclkid" "twclid"))
-	   (parsed (url-generic-parse-url url))
-	   (query (url-filename parsed)))
-      (if (string-match "\\?" query)
-	  (let* ((path (substring query 0 (match-beginning 0)))
-		 (qs (substring query (match-end 0)))
-		 (params (split-string qs "&"))
-		 (clean (seq-filter
-			 (lambda (p)
-			   (not (member (car (split-string p "="))
-					tracking-params)))
-			 params))
-		 (new-qs (string-join clean "&"))
-		 (new-file (if (string-empty-p new-qs)
-			       path
-			     (concat path "?" new-qs))))
-	    (setf (url-filename parsed) new-file)
-	    (url-recreate-url parsed))
-	url)))
-
-  (defun strip-url-tracking-at-point ()
-    "Strip tracking params from URL at point or read from minibuffer."
-    (interactive)
-    (let* ((url (or (thing-at-point 'url t)
-		    (read-string "URL: ")))
-	   (clean (strip-url-tracking url)))
-      (message "Clean URL: %s" clean)
-      (kill-new clean)))
-
-  (defun strip-url-tracking-region (beg end)
-    "Strip tracking params from all URLs in region."
-    (interactive "r")
-    (let ((text (buffer-substring-no-properties beg end)))
-      (replace-regexp-in-region
-       "https?://[^\s\n\"]+"
-       (lambda (url) (strip-url-tracking url))
-       beg end)))
-#+end_src
-
-Delete extra blank lines in buffer.
-
-#+begin_src emacs-lisp
-  (defun delete-extra-blank-lines ()
-    (interactive)
-    (save-excursion)
-    (beginning-of-buffer)
-    (replace-regexp "^\n\n+" "\n"))
-#+end_src
-
-Insert unicode symbols, used in hydras for writing short logic and math formulas for web posts.
-
-#+begin_src emacs-lisp
-  (defun rr/insert-unicode (unicode-name)
-    "Same as C-x 8 enter UNICODE-NAME."
-    (insert-char (gethash unicode-name (ucs-names))))
-#+end_src
-
-Make open-line behave like Vim, from [[https://www.reddit.com/r/emacs/comments/1l21cgo/fortnightly_tips_tricks_and_questions_20250603/][Fortnightly Tips, Tricks, and Questions — 2025-06-03 / week 22 : r/emacs]]
-#+begin_src emacs-lisp
-  (defun open-line (n)
-    "Replacing builtin function"
-    (interactive "*p")
-    (end-of-line)
-    (newline n))
-
-  (defun open-line-above (n)
-    (interactive "*p")
-    (beginning-of-line)
-    (newline n)
-    (previous-line n))
-
-  (bind-key "C-S-o" 'open-line-above)
-#+end_src
-
-Set the mark at a location without highlighting anything with =C-`=. This is useful for marking locations for easy return. From [[https://www.masteringemacs.org/article/fixing-mark-commands-transient-mark-mode][Fixing the mark commands in transient mark mode - Mastering Emacs]]. Use =M-`= to bring up the list of marks with =consult-mark=.
-
-#+begin_src emacs-lisp
-  (defun push-mark-no-activate ()
-    "Pushes `point' to `mark-ring' and does not activate the region
-       Equivalent to \\[set-mark-command] when \\[transient-mark-mode] is disabled"
-    (interactive)
-    (push-mark (point) t nil)
-    (message "Pushed mark to ring"))
-
-  (bind-key "C-`" 'push-mark-no-activate)
-  (bind-key "M-`" 'consult-mark)
-#+end_src
-
-Ediff settings.
-
-#+begin_src emacs-lisp
-				; Don't break out a separate frame for ediff
-  (setq ediff-window-setup-function 'ediff-setup-windows-plain)
-
-				; Horizontal splitting really ought to be the default, honestly.
-  (setq ediff-split-window-function 'split-window-horizontally)
-#+end_src
-
-Open links with browse-url without stealing focus from Emacs.
-
-#+begin_src emacs-lisp
-(defun rlr/browse-url-macos-background (url &optional _new-window)
-  "Open URL in the default macOS browser in the background."
-  (interactive (browse-url-interactive-arg "URL: "))
-  (start-process (concat "open " url) nil "open" "-g" url))
-
-;; (setq browse-url-browser-function #'rlr/browse-url-macos-background)
-#+end_src
-
 ** CSV
 
 Recommended settings for [[https://kickingvegas.github.io/casual/CSV-Install.html][casual-suite]].
@@ -2257,6 +2074,13 @@ For word counts.
    ("M-q" . reformat-paragraph)
    ("M-#" . dictionary-lookup-definition)
    ("C-c d l" . dictionary-search))
+#+end_src
+
+** Miscellaneous Editing Functions
+
+#+begin_src emacs-lisp
+  (require 'rlr-editing)
+  (require 'strip-url-tracking)
 #+end_src
 
 * Org Mode
@@ -2776,15 +2600,23 @@ Export exam data files to Typst
 ** Burnish
 
 #+begin_src emacs-lisp
+  ;; Open links with browse-url without stealing focus from Emacs.
+  (defun rlr/browse-url-macos-background (url &optional _new-window)
+    "Open URL in the default macOS browser in the background."
+    (interactive (browse-url-interactive-arg "URL: "))
+    (start-process (concat "open " url) nil "open" "-g" url))
+
+  ;; (setq browse-url-browser-function #'rlr/browse-url-macos-background)
+
   (use-package burnish
     :custom
     (burnish-export-functions '((html . burnish-export-html)
-						    (md . burnish-export-md)
-						    (odt . burnish-export-odt)
-						    (info . burnish-export-info)
-						    (latex-pdf . burnish-export-latex-pdf)
-						    (typst-pdf . burnish-export-typst-pdf)
-						    (mosaic-pdf . burnish-export-mosaic-pdf )))
+								(md . burnish-export-md)
+								(odt . burnish-export-odt)
+								(info . burnish-export-info)
+								(latex-pdf . burnish-export-latex-pdf)
+								(typst-pdf . burnish-export-typst-pdf)
+								(mosaic-pdf . burnish-export-mosaic-pdf )))
     :config
     (defun burnish-export-typst-pdf ()
       "Export Org file to Typst PDF and view."
@@ -3187,6 +3019,12 @@ Update apple-calendar.org
     )
 #+end_src
 
+** Aqui
+
+#+begin_src emacs-lisp
+(use-package aqui)
+#+end_src
+
 ** Teaching
 
 #+begin_src emacs-lisp
@@ -3360,9 +3198,22 @@ Tools for converting Beamer to Mosaic.
 
 *** Exams
 
+#+begin_src emacs-lisp
+  (require 'rlr-exam)
+  ;; (with-eval-after-load 'org (define-key org-mode-map (kbd "C-c m") #'rlr-exam-move-question-to-section))
+
+  (with-eval-after-load 'org
+    (bind-keys
+     :map org-mode-map
+     ("C-c q m" . rlr/move-mcq-to-section)
+     ("C-c q q" . rlr/copy-mcq)
+     ("H-q" . rlr/copy-mcq)
+     ("C-c q d" . rlr/delete-mcq-at-point)))
+#+end_src
+
 Copy multiple choice questions to the adjacent buffer.
 
-#+begin_src emacs-lisp
+#+begin_src emacs-lisp :tangle no
   (defun rlr/copy-mcq ()
     "Copy the multiple choice question at point to the buffer in the adjacent window."
     (interactive)
@@ -3392,7 +3243,7 @@ Copy multiple choice questions to the adjacent buffer.
 
 Remove multiple choice questions and save them to the kill ring.
 
-#+begin_src emacs-lisp
+#+begin_src emacs-lisp :tangle no
   (defun rlr/delete-mcq-at-point ()
     "Delete the multiple choice question at point, including all its choices."
     (interactive)
@@ -4733,6 +4584,17 @@ Helper functions (open links in a new tab, toggle images, Safari page in EWW, EW
     ("C-c l c" . link-hint-copy-link))
 #+end_src
 
+** EGFX
+
+#+begin_src emacs-lisp
+(add-to-list 'package-archives '("egfx" . "https://emacs-gfx.github.io/packages/") t)
+;; M-x package-refresh-contents RET
+;; M-x package-install RET egfx-browser RET
+;; M-x egfx-install-all-native RET ;; or M-x egfx-install-native for individual modules
+(require 'egfx-browser)
+(egfx-browser-open "https://emacs-gfx.github.io")
+#+end_src
+
 * Coding
 ** Indent Bars
 
@@ -4740,7 +4602,6 @@ Helper functions (open links in a new tab, toggle images, Safari page in EWW, EW
 (use-package indent-bars
   :hook ((yaml-mode) . indent-bars-mode))
 #+end_src
-
 
 ** Language Detection
 
@@ -4812,7 +4673,6 @@ Helper functions (open links in a new tab, toggle images, Safari page in EWW, EW
     (indent-bars-treesit-support t)
     (indent-bars-starting-column 0))
 #+end_src
-
 
 #+begin_src emacs-lisp :tangle no
   (use-package eglot
