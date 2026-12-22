@@ -42,3 +42,4 @@ custom.el
 tree-sitter/
 *.elc
 *-autoloads.el
+egfx-browser/
