@@ -1839,6 +1839,7 @@ matches 26f-midterm-exam.pdf).  Prompts if more than one file matches."
   )
 
 (use-package org-autolist
+  :after org
   :hook (org-mode . org-autolist-mode))
 
 (use-package org-bulletproof
@@ -2104,6 +2105,12 @@ body content wrapped in a #+begin_note ... #+end_note block."
 	(kill-buffer buf))))
 
 ;; (bind-key "H-w" 'formatted-copy)
+
+(use-package as-org
+  :config
+  (as-org-yank-mode 1)
+  :commands
+  (as-org))
 
 (defvar rlr/org-preview-css "
 <style>
@@ -3081,11 +3088,10 @@ Calling this again on an already-watched buffer stops the old watcher first."
   ("C-c l c" . link-hint-copy-link))
 
 (add-to-list 'package-archives '("egfx" . "https://emacs-gfx.github.io/packages/") t)
-;; M-x package-refresh-contents RET
-;; M-x package-install RET egfx-browser RET
-;; M-x egfx-install-all-native RET ;; or M-x egfx-install-native for individual modules
-(require 'egfx-browser)
-(egfx-browser-open "https://emacs-gfx.github.io")
+
+(use-package egfx-browser
+:commands
+(egfx-browser-open))
 
 (use-package language-detection)
 

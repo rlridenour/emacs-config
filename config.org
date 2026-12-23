@@ -2897,6 +2897,7 @@ Update apple-calendar.org
 
 #+begin_src emacs-lisp
   (use-package org-autolist
+    :after org
     :hook (org-mode . org-autolist-mode))
 #+end_src
 
@@ -3304,6 +3305,16 @@ From [[https://kitchingroup.cheme.cmu.edu/blog/2016/06/16/Copy-formatted-org-mod
 	(kill-buffer buf))))
 
   ;; (bind-key "H-w" 'formatted-copy)
+#+end_src
+
+** As-Org
+
+#+begin_src emacs-lisp
+  (use-package as-org
+    :config
+    (as-org-yank-mode 1)
+    :commands
+    (as-org))
 #+end_src
 
 ** Org Preview
@@ -4598,12 +4609,11 @@ Helper functions (open links in a new tab, toggle images, Safari page in EWW, EW
 ** EGFX
 
 #+begin_src emacs-lisp
-(add-to-list 'package-archives '("egfx" . "https://emacs-gfx.github.io/packages/") t)
-;; M-x package-refresh-contents RET
-;; M-x package-install RET egfx-browser RET
-;; M-x egfx-install-all-native RET ;; or M-x egfx-install-native for individual modules
-(require 'egfx-browser)
-(egfx-browser-open "https://emacs-gfx.github.io")
+  (add-to-list 'package-archives '("egfx" . "https://emacs-gfx.github.io/packages/") t)
+
+  (use-package egfx-browser
+  :commands
+  (egfx-browser-open))
 #+end_src
 
 * Coding
