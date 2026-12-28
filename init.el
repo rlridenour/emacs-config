@@ -2473,8 +2473,11 @@ Calling this again on an already-watched buffer stops the old watcher first."
 	(display-buffer (current-buffer)))))
 
 (use-package markdown-ts-mode
-  :mode ("\\.md\\'" . markdown-ts-mode)
-  :commands (markdown-ts-mode))
+:ensure nil
+:mode ("\\.md\\'" "\\.mdx\\'" "\\.markdown\\'")
+:config
+(require 'markdown-ts-mode-x)
+:commands (markdown-ts-mode))
 
 (defun rlr/markdown-export-html-to-browser ()
   "Export the current Markdown buffer to a temporary HTML file and open it."

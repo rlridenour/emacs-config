@@ -3736,8 +3736,11 @@ Export Mosaic file and start Typst watch.
 
 #+begin_src emacs-lisp
   (use-package markdown-ts-mode
-    :mode ("\\.md\\'" . markdown-ts-mode)
-    :commands (markdown-ts-mode))
+  :ensure nil
+  :mode ("\\.md\\'" "\\.mdx\\'" "\\.markdown\\'")
+  :config
+  (require 'markdown-ts-mode-x)
+  :commands (markdown-ts-mode))
 #+end_src
 
 ** Markdown Preview
