@@ -1063,6 +1063,7 @@ The file is opened in a temporary buffer that is killed after export."
 (use-package crux
   :bind
   (("s-p" . crux-create-scratch-buffer)
+   ("s-R" . crux-recentf-find-directory)
    ("s-j" . crux-top-join-line)
    ("C-c S" . crux-cleanup-buffer-or-region)
    ("C-c D" . crux-delete-file-and-buffer)
@@ -1643,7 +1644,8 @@ matches 26f-midterm-exam.pdf).  Prompts if more than one file matches."
 								(info . burnish-export-info)
 								(latex-pdf . burnish-export-latex-pdf)
 								(typst-pdf . burnish-export-typst-pdf)
-								(mosaic-pdf . burnish-export-mosaic-pdf )))
+								(mosaic-pdf . burnish-export-mosaic-pdf)
+								(ia-presenter . burnish-export-ia-presenter))))
   :config
   (defun burnish-export-typst-pdf ()
     "Export Org file to Typst PDF and view."
@@ -1656,6 +1658,11 @@ matches 26f-midterm-exam.pdf).  Prompts if more than one file matches."
     (let ((basename (file-name-sans-extension (buffer-file-name))))
 	(org-rlr-mosaic-export-to-pdf)
 	(rlr/browse-url-macos-background (file-name-with-extension basename "pdf"))))
+
+  (defun burnish-export-ia-presenter ()
+    "Export Org file to iA Presenter document."
+    (let ((basename (file-name-sans-extension (buffer-file-name))))
+      (ox-ia-presenter-export-to-document)))
 
   (defun rlr/burnish-start ()
     (interactive)
@@ -2090,6 +2097,14 @@ body content wrapped in a #+begin_note ... #+end_note block."
 (require 'canvas-assignment)
 (setq canvas-domain "okbu.instructure.com")
 (setq canvas-default-course-id 21895) ; optional, pre-fills the prompt
+
+(use-package ox-ia-presenter
+  :ensure nil
+  :after ox
+  :custom
+  ;; Optional: export to iCloud, to present from an iPad or iPhone.
+  (ox-ia-presenter-document-directory
+   "~/Library/Mobile Documents/iCloud~net~ia~presenter/Documents"))
 
 (defun formatted-copy ()
   "Export region to HTML, and copy it to the clipboard."
