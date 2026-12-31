@@ -52,31 +52,6 @@
   "Heading level of an image's caption, written below the image."
   :type 'integer)
 
-(defcustom ox-ia-presenter-logo nil
-  "Default logo for the title slide: an image file or URL, or nil.
-It may be followed by image options, as in \"~/logo.png :size cover\".
-A \"#+logo:\" line in a file overrides this, and an empty one means no
-logo."
-  :type '(choice (const :tag "None" nil) string))
-
-(defcustom ox-ia-presenter-layouts
-  '("Cover" "Title" "Section" "Default" "Split" "Grid" "Columns"
-    "Title-and-Columns" "Caption" "Caption-Top" "Image")
-  "Layout names known to iA Presenter.
-The linter warns about others.  These are the names in version 2.1.7."
-  :type '(repeat string))
-
-(defcustom ox-ia-presenter-image-options
-  '("size" "x" "y" "background" "filter" "opacity" "title" "alt" "class")
-  "Options allowed on an \"#+attr_presenter:\" line.
-The linter warns about others."
-  :type '(repeat string))
-
-(defcustom ox-ia-presenter-image-regexp
-  "\\.\\(?:png\\|jpe?g\\|gif\\|svg\\|webp\\|heic\\|tiff?\\|avif\\|mp4\\|mov\\|m4v\\)\\'"
-  "Regexp matching the paths of files shown as images or video."
-  :type 'regexp)
-
 (defcustom ox-ia-presenter-cite-export '((t ia-presenter))
   "Citation processor, in the format of `org-cite-export-processors'.
 The default writes (Pascal 1670, 233).  Org's `csl' processor writes
@@ -114,9 +89,6 @@ It is how an export can tell that a document was edited in the app."
   "Non-nil while exporting to a native document.
 A plist: :directory is its assets folder, :ours the names of images from
 the last export, and :files a list whose cdr collects (NAME . SOURCE).")
-
-(defconst ox-ia-presenter--slide-options '("layout" "cells")
-  "Options allowed on a \"#+begin_slide\" line.")
 
 ;;; Line markers
 
@@ -197,116 +169,12 @@ INFO is the export state."
 
 ;;; Building the tree
 
-(defun ox-ia-presenter--split-lines (value)
-  "Split VALUE, the parsed value of a keyword, at each \"\\\\\\\\\".
-Return a list of lists of objects."
-  (let ((string (if (stringp value) value (org-element-interpret-data value))))
-    ;; Splitting the text avoids reading \"\\\\Oklahoma\" as a LaTeX macro.
-    (mapcar (lambda (s)
-              (org-element-parse-secondary-string
-               (string-trim (substring-no-properties s))
-               (org-element-restriction 'keyword)))
-            (split-string string "\\\\\\\\\\|\n" t "[ \t]+"))))
-
-(defun ox-ia-presenter--paragraph (objects)
-  "Return a paragraph element containing OBJECTS."
-  (apply #'org-element-create 'paragraph nil objects))
-
-(defun ox-ia-presenter--parse-logo (value)
-  "Parse VALUE, the text of a \"#+logo:\" line.
-Return a cons (PATH . OPTIONS), as `ox-talk-parse-slide-line' does, or
-nil if there is no path.  The path may be written as an Org link."
-  (pcase-let ((`(,path . ,options) (ox-talk-parse-slide-line value)))
-    (when path
-      (cons (replace-regexp-in-string
-             "\\`\\[\\[\\(?:file:\\)?\\([^]]*\\)\\].*\\'\\|\\`file:" "\\1" path)
-            options))))
-
-(defun ox-ia-presenter--logo (value)
-  "Return an element showing the logo described by VALUE, or nil."
-  (pcase-let ((`(,path . ,options) (ox-ia-presenter--parse-logo value)))
-    (when path
-      (unless (assoc "size" options)
-        (push '("size" . "contain") options))
-      (org-element-create
-       'special-block '(:type "talk-logo")
-       (apply #'org-element-create 'paragraph
-              (list :attr_presenter
-                    (list (mapconcat (lambda (o) (format ":%s %s" (car o) (cdr o)))
-                                     options " ")))
-              (org-element-parse-secondary-string
-               (if (string-match-p "\\`https?:" path) (format "[[%s]]" path)
-                 (format "[[file:%s]]" path))
-               '(link)))))))
-
-(defun ox-ia-presenter--front (info)
-  "Return the title slide's content for `ox-talk-classify', or nil.
-INFO is the export state."
-  (let* ((title (and (plist-get info :with-title) (plist-get info :title)))
-         (lines
-          (mapcan
-           (lambda (value) (and value (ox-ia-presenter--split-lines value)))
-           (list (plist-get info :subtitle)
-                 (and (plist-get info :with-author) (plist-get info :author))
-                 (plist-get info :institute)
-                 (and (plist-get info :with-date)
-                      (org-export-get-date info))))))
-    (when title
-      (list :title (apply #'append
-                          (cdr (cl-mapcan (lambda (l) (list '(" ") l))
-                                          (ox-ia-presenter--split-lines title))))
-            :content (append (mapcar #'ox-ia-presenter--paragraph lines)
-                             (when-let* ((logo (ox-ia-presenter--logo
-                                                (plist-get info :logo))))
-                               (list logo)))))))
-
-(defun ox-ia-presenter--container (type children &rest properties)
-  "Return a special block of TYPE with PROPERTIES, containing CHILDREN."
-  (apply #'org-element-create 'special-block
-         (append (list :type type) properties)
-         (mapcar #'org-element-extract children)))
-
-(defun ox-ia-presenter--build-tree (tree _backend info)
-  "Replace TREE with one that holds only slides and their notes.
-Each child is a \"talk-slide\" block holding a \"talk-title\", a
-\"talk-content\", and a \"talk-notes\" block.  Handout text is gone before
-anything is converted.  INFO is the export state."
-  (let ((slides (plist-get (ox-talk-classify tree (ox-ia-presenter--front info))
-                           :slides)))
-    (apply #'org-element-create 'org-data nil
-           (mapcar
-            (lambda (slide)
-              (ox-ia-presenter--container
-               "talk-slide"
-               (list (ox-ia-presenter--container
-                      "talk-title"
-                      (and (plist-get slide :title)
-                           (list (ox-ia-presenter--paragraph
-                                  (plist-get slide :title)))))
-                     (ox-ia-presenter--container
-                      "talk-content" (plist-get slide :content))
-                     (ox-ia-presenter--container
-                      "talk-notes" (plist-get slide :notes)))
-               :talk-slide slide))
-            slides))))
-
-(defun ox-ia-presenter--check-structure (info _backend)
-  "Stop the export if a slide or note block is broken.
-This looks at the buffer after include files have been added.  Return
-INFO."
-  (when-let* ((problems (ox-talk-structure-problems)))
-    (user-error "Export stopped; these blocks would be lost (lines counted \
-after includes):\n%s"
-                (mapconcat (lambda (p) (format "line %d: %s" (car p) (cdr p)))
-                           problems "\n")))
-  info)
-
 ;;; Backend
 
 (org-export-define-derived-backend 'ia-presenter 'md
   :filters-alist
-  '((:filter-options . ox-ia-presenter--check-structure)
-    (:filter-parse-tree . ox-ia-presenter--build-tree))
+  '((:filter-options . ox-talk-check-structure)
+    (:filter-parse-tree . ox-talk-build-tree))
   :menu-entry
   '(?p "Export to iA Presenter"
        ((?P "To temporary buffer"
@@ -321,8 +189,7 @@ after includes):\n%s"
             (lambda (a s v b) (ox-ia-presenter-export-and-open a s v b)))))
   :options-alist
   '((:subtitle "SUBTITLE" nil nil parse)
-    (:institute "INSTITUTE" nil nil parse)
-    (:logo "LOGO" nil ox-ia-presenter-logo t)
+    (:logo "LOGO" nil ox-talk-logo t)
     (:cite-export "CITE_EXPORT" nil ox-ia-presenter-cite-export)
     ;; The HTML backend would otherwise re-indent the result.
     (:html-indent nil nil nil))
@@ -379,12 +246,29 @@ after includes):\n%s"
 
 ;;; Slides
 
+(defun ox-ia-presenter--heading (level objects info)
+  "Return a heading of LEVEL containing OBJECTS, or nil if they are empty.
+INFO is the export state."
+  ;; Convert the objects, not a paragraph: nothing in a heading is at the
+  ;; start of a line, so nothing there needs escaping.
+  (when-let* ((text (org-string-nw-p (org-export-data objects info))))
+    (concat (make-string level ?#) " "
+            (string-trim
+             (replace-regexp-in-string
+              (concat "[ \n" ox-ia-presenter--break ox-ia-presenter--shown "]+")
+              " " text)))))
+
 (defun ox-ia-presenter--special-block (block _contents info)
   "Convert a special BLOCK.  INFO is the export state."
   (if (string= (org-element-property :type block) "talk-slide")
       (ox-ia-presenter--slide block info)
-    (string-join (ox-ia-presenter--strings (org-element-contents block) info)
-                 "\n")))
+    (let ((heading (and (ox-talk-block-p block "cell")
+                        (ox-ia-presenter--heading ox-ia-presenter-slide-level
+                                                  (ox-talk-cell-title block) info))))
+      (string-join
+       (append (and heading (list (concat ox-ia-presenter--shown heading)))
+               (ox-ia-presenter--strings (org-element-contents block) info))
+       "\n"))))
 
 (defun ox-ia-presenter--slide (block info)
   "Return the Markdown for the \"talk-slide\" BLOCK.
@@ -397,20 +281,9 @@ INFO is the export state."
                 ('section ox-ia-presenter-section-level)
                 ('subsection ox-ia-presenter-subsection-level)
                 (_ ox-ia-presenter-slide-level)))
-       (heading
-        ;; Convert the objects, not their paragraph: nothing in a heading
-        ;; is at the start of a line, so nothing there needs escaping.
-        (when-let* ((text (org-string-nw-p
-                           (org-export-data
-                            (org-element-contents
-                             (car (org-element-contents title)))
-                            info))))
-          (concat (make-string level ?#) " "
-                  (string-trim
-                   (replace-regexp-in-string
-                    (concat "[ \n" ox-ia-presenter--break
-                            ox-ia-presenter--shown "]+")
-                    " " text)))))
+       (heading (ox-ia-presenter--heading
+                 level (org-element-contents (car (org-element-contents title)))
+                 info))
        ;; The logo gets its own cell, which puts it to the right of the text.
        (logo (seq-filter (lambda (e) (ox-talk-block-p e "talk-logo"))
                          (org-element-contents content)))
@@ -420,7 +293,7 @@ INFO is the export state."
                              (seq-difference (org-element-contents content)
                                              logo #'eq)
                              info))))
-       (cells (member (ox-talk-option slide "cells") '("yes" "t" "true")))
+       (cells (ox-talk-yes-p (ox-talk-option slide "cells")))
        (layout (org-string-nw-p (ox-talk-option slide "layout"))))
     (ox-ia-presenter--finish-scripts
      (string-join
@@ -586,18 +459,6 @@ Unlike `org-remove-indentation', keep tabs, which show text on a slide."
             (string-trim (replace-regexp-in-string "[ \t]*\n[ \t]*" " " value))
             "$$")))
 
-(defun ox-ia-presenter--table-cookies (table)
-  "Return an alist of (COLUMN . ALIGNMENT) from TABLE's <l>, <c>, <r> cells."
-  (let (found)
-    (dolist (row (org-element-contents table) found)
-      (cl-loop for cell in (org-element-contents row)
-               for column from 0
-               for text = (string-trim
-                           (org-element-interpret-data
-                            (org-element-contents cell)))
-               when (string-match "\\`<\\([lcr]\\)[0-9]*>\\'" text)
-               do (push (cons column (match-string 1 text)) found)))))
-
 (defun ox-ia-presenter--table (table _contents info)
   "Convert TABLE to a pipe table.  INFO is the export state.
 The first row is the header, with or without a rule below it, because
@@ -608,7 +469,7 @@ iA Presenter's tables always have one."
        (concat "```\n" (string-trim-right (org-element-property :value table))
                "\n```"))
     (let* ((skip (if (org-export-table-has-special-column-p table) 1 0))
-           (cookies (ox-ia-presenter--table-cookies table))
+           (cookies (ox-talk-table-cookies table))
            (rows
             (cl-loop
              for row in (org-element-contents table)
@@ -745,14 +606,6 @@ INFO is the export state."
     (setq text (replace-regexp-in-string "\n" ox-ia-presenter--break text)))
   text)
 
-(defun ox-ia-presenter--image-p (link)
-  "Non-nil if LINK shows an image or video: no description, right extension."
-  (and (null (org-element-contents link))
-       (member (org-element-property :type link) '("file" "http" "https"))
-       (let ((case-fold-search t))
-         (string-match-p ox-ia-presenter-image-regexp
-                         (org-element-property :path link)))))
-
 (defun ox-ia-presenter--image (link info)
   "Convert the image LINK, with its options on the lines below.
 INFO is the export state."
@@ -797,7 +650,7 @@ targets may be in the handout."
         (path (org-element-property :path link))
         (desc (org-string-nw-p desc)))
     (cond
-     ((ox-ia-presenter--image-p link)
+     ((ox-talk-image-p link)
       ;; A document can't hold a missing image.  The linter reports it.
       (if (and ox-ia-presenter--document (string= type "file")
                (not (file-exists-p path)))
@@ -815,101 +668,18 @@ targets may be in the handout."
 
 ;;; Citations
 
-(defun ox-ia-presenter--cite-author (entry)
-  "Return the surnames of the authors of bibliography ENTRY."
-  (let* ((raw (or (org-cite-basic--get-author entry nil 'raw) "Unknown"))
-         (names (mapcar
-                 (lambda (name)
-                   (setq name (string-trim name))
-                   (string-trim
-                    (cond ((string-match "\\`{\\(.*\\)}\\'" name) (match-string 1 name))
-                          ((string-match "," name) (substring name 0 (match-beginning 0)))
-                          (t (car (last (split-string name)))))
-                    "{" "}"))
-                 (split-string (substring-no-properties raw)
-                               "[ \t\n]+and[ \t\n]+" t))))
-    (pcase names
-      (`(,one) one)
-      (`(,one ,two) (format "%s and %s" one two))
-      (_ (format "%s et al." (car names))))))
-
-(defun ox-ia-presenter--cite-reference (reference style info)
-  "Format a citation REFERENCE in STYLE, a string or nil.
-INFO is the export state."
-  (let* ((key (org-element-property :key reference))
-         (entry (org-cite-basic--get-entry key info))
-         (affix (lambda (property)
-                  (string-trim (org-export-data
-                                (org-element-property property reference) info))))
-         (prefix (funcall affix :prefix))
-         (suffix (funcall affix :suffix))
-         (tail (cond ((string-empty-p suffix) "")
-                     ((string-match-p "\\`[,;:]" suffix) suffix)
-                     (t (concat ", " suffix))))
-         author year)
-    (if (null entry)
-        (progn (message "Citation key not found: %s" key)
-               (setq author (concat "??" key) year ""))
-      (setq author (ox-ia-presenter--cite-author entry)
-            year (or (org-string-nw-p
-                      (org-export-data (org-cite-basic--get-year entry info) info))
-                     "n.d.")))
-    (setq author (ox-ia-presenter--plain-text author nil))
-    (concat (if (string-empty-p prefix) "" (concat prefix " "))
-            (pcase style
-              ((or "text" "t") (format "%s (%s%s)" author year tail))
-              ((or "author" "a") (concat author tail))
-              ((or "noauthor" "na") (concat year tail))
-              (_ (concat (string-trim (concat author " " year)) tail))))))
-
-(defun ox-ia-presenter--cite-citation (citation style _backend info)
-  "Format CITATION for a slide or note.
-STYLE is a pair of strings or nil.  INFO is the export state."
-  (let* ((style (car style))
-         (affix (lambda (property)
-                  (string-trim (org-export-data
-                                (org-element-property property citation) info))))
-         (body (string-trim
-                (string-join
-                 (seq-remove #'string-empty-p
-                       (list (funcall affix :prefix)
-                             (mapconcat
-                              (lambda (r)
-                                (ox-ia-presenter--cite-reference r style info))
-                              (org-cite-get-references citation) "; ")
-                             (funcall affix :suffix)))
-                 " "))))
-    (cond ((member style '("nocite" "n")) nil)
-          ((member style '("text" "t" "author" "a")) body)
-          (t (format "(%s)" body)))))
-
 (org-cite-register-processor 'ia-presenter
-  :export-citation #'ox-ia-presenter--cite-citation
+  :export-citation #'ox-talk-cite-citation
   :export-bibliography (lambda (&rest _) "")
   :cite-styles '((("text" "t")) (("author" "a")) (("noauthor" "na"))
                  (("nocite" "n")) (("nil"))))
 
 ;;; Linter
 
-(defun ox-ia-presenter--exported-p (element)
-  "Non-nil if ELEMENT is not under a headline that is left out."
-  (not (org-element-lineage-map element
-           (lambda (h) (or (org-element-property :commentedp h)
-                           (seq-intersection (org-element-property :tags h)
-                                             org-export-exclude-tags)))
-         'headline nil t)))
-
-(defun ox-ia-presenter--block-above (element)
-  "Return \"slide\" or \"note\" for the innermost such block around ELEMENT."
-  (org-element-lineage-map element
-      (lambda (b) (cond ((ox-talk-block-p b "slide") "slide")
-                        ((ox-talk-block-p b "note") "note")))
-    'special-block nil t))
-
 (defun ox-ia-presenter--hidden-in-note (element)
   "Describe ELEMENT if it must be left out of a note, else return nil."
   (pcase (org-element-type element)
-    ('link (and (ox-ia-presenter--image-p element) "Image"))
+    ('link (and (ox-talk-image-p element) "Image"))
     ('table "Table")
     ((or 'src-block 'example-block 'fixed-width) "Code block")
     ('latex-environment "Display math")
@@ -919,7 +689,7 @@ STYLE is a pair of strings or nil.  INFO is the export state."
 (defun ox-ia-presenter--element-warnings (element)
   "Return a list of warnings about ELEMENT."
   (let* ((type (org-element-type element))
-         (within (ox-ia-presenter--block-above element))
+         (within (ox-talk-block-above element))
          (hidden (and (equal within "note")
                       (ox-ia-presenter--hidden-in-note element)))
          warnings)
@@ -939,102 +709,17 @@ STYLE is a pair of strings or nil.  INFO is the export state."
         (warn-about "Math touching a letter or digit may not render: %s"
                     (org-element-property :value element)))
       (when (and within (eq type 'footnote-reference))
-        (warn-about "Footnotes are not supported yet; this one is left out"))
-      (when (and (equal within "slide") (eq type 'link)
-                 (ox-ia-presenter--image-p element)
-                 (string= (org-element-property :type element) "file")
-                 (not (file-exists-p (org-element-property :path element))))
-        (warn-about "Missing image: %s" (org-element-property :path element)))
-      (when (and (equal within "slide") (eq type 'paragraph))
-        (cl-loop for (key) on (org-export-read-attribute :attr_presenter element)
-                 by #'cddr
-                 for name = (substring (symbol-name key) 1)
-                 unless (member name ox-ia-presenter-image-options)
-                 do (warn-about "Unknown image option :%s" name)))
-      (when (ox-talk-block-p element "slide")
-        (when within
-          (warn-about "Slide block inside a %s block; it makes no slide of its own"
-                      within))
-        (pcase-dolist (`(,name . ,value)
-                       (cdr (ox-talk-parse-slide-line
-                             (org-element-property :parameters element))))
-          (cond
-           ((not (member name ox-ia-presenter--slide-options))
-            (warn-about "Unknown slide option :%s" name))
-           ((and (string= name "layout")
-                 (not (member-ignore-case value ox-ia-presenter-layouts)))
-            (warn-about "Unknown layout: %s" value))
-           ((and (string= name "cells")
-                 (not (member value '("yes" "t" "true" "no" "nil" "false"))))
-            (warn-about "Option :cells should be yes or no, not %s" value))))))
-    (nreverse warnings)))
-
-(defun ox-ia-presenter--logo-warnings ()
-  "Return lint findings about the logo of the current buffer."
-  (let* ((keyword (cdr (assoc "LOGO" (org-collect-keywords '("LOGO")))))
-         (value (if keyword (car (last keyword)) ox-ia-presenter-logo))
-         (line (save-excursion
-                 (goto-char (point-max))
-                 (let ((case-fold-search t))
-                   (if (re-search-backward "^[ \t]*#\\+logo:" nil t)
-                       (line-number-at-pos) 1))))
-         (warn-about (lambda (&rest args) (list line 'warning (apply #'format args)))))
-    (pcase-let ((`(,path . ,options) (ox-ia-presenter--parse-logo value)))
-      (when path
-        (delq nil
-              (cons
-               (cond
-                ((not (let ((case-fold-search t))
-                        (string-match-p ox-ia-presenter-image-regexp path)))
-                 (funcall warn-about "Logo is not a known type of image: %s" path))
-                ((not (or (string-match-p "\\`https?:" path) (file-exists-p path)))
-                 (funcall warn-about "Missing logo: %s" path)))
-               (mapcar (lambda (o)
-                         (unless (member (car o) ox-ia-presenter-image-options)
-                           (funcall warn-about "Unknown image option :%s" (car o))))
-                       options)))))))
+        (warn-about "Footnotes are not supported yet; this one is left out")))
+    (append (nreverse warnings) (ox-talk-element-warnings element))))
 
 (defun ox-ia-presenter-lint-buffer ()
   "Return the problems in the current Org buffer.
-The value is a list of (LINE SEVERITY MESSAGE) in buffer order, where
-SEVERITY is `error' if the export must stop, or `warning'."
-  (org-with-wide-buffer
-   ;; Collected in reverse, like the ones pushed below.
-   (let ((found (reverse
-                 (append (mapcar (lambda (p) (list (car p) 'error (cdr p)))
-                                 (ox-talk-structure-problems))
-                         (ox-ia-presenter--logo-warnings)))))
-     (org-element-map (org-element-parse-buffer)
-         '(special-block paragraph link table src-block example-block fixed-width
-                         latex-environment latex-fragment footnote-reference)
-       (lambda (element)
-         (when (ox-ia-presenter--exported-p element)
-           (dolist (warning (ox-ia-presenter--element-warnings element))
-             (push (list (line-number-at-pos
-                          (or (org-element-post-affiliated element)
-                              (org-element-begin element)))
-                         'warning warning)
-                   found)))))
-     (sort (nreverse found) (lambda (a b) (< (car a) (car b)))))))
+The value is as in `ox-talk-lint-buffer'."
+  (ox-talk-lint-buffer #'ox-ia-presenter--element-warnings))
 
 (defun ox-ia-presenter--show-problems (problems)
   "Show PROBLEMS, from `ox-ia-presenter-lint-buffer', with clickable lines."
-  (let* ((source (buffer-file-name (buffer-base-buffer)))
-         (name (if source (file-name-nondirectory source) (buffer-name)))
-         (directory default-directory)
-         (lines (mapcar (pcase-lambda (`(,line ,severity ,text))
-                          (format "%s:%d: %s: %s" name line severity text))
-                        problems)))
-    (if noninteractive
-        (mapc (lambda (line) (message "%s" line)) lines)
-      (with-current-buffer (get-buffer-create "*iA Presenter lint*")
-        (let ((inhibit-read-only t))
-          (erase-buffer)
-          (setq default-directory directory)
-          (insert (string-join lines "\n") "\n")
-          (goto-char (point-min))
-          (compilation-mode))
-        (display-buffer (current-buffer))))))
+  (ox-talk-show-problems problems "*iA Presenter lint*"))
 
 ;;;###autoload
 (defun ox-ia-presenter-lint ()
@@ -1051,10 +736,7 @@ SEVERITY is `error' if the export must stop, or `warning'."
   "Show any problems.  Signal an error if one of them must stop the export."
   (when-let* ((problems (ox-ia-presenter-lint-buffer)))
     (ox-ia-presenter--show-problems problems)
-    (when-let* ((errors (seq-filter (lambda (p) (eq (nth 1 p) 'error)) problems)))
-      (user-error "Export stopped: %d broken slide or note block problem(s), \
-first on line %d"
-                  (length errors) (caar errors)))))
+    (ox-talk-stop-on-errors problems)))
 
 ;;; Commands
 

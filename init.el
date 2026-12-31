@@ -1645,7 +1645,7 @@ matches 26f-midterm-exam.pdf).  Prompts if more than one file matches."
 								(latex-pdf . burnish-export-latex-pdf)
 								(typst-pdf . burnish-export-typst-pdf)
 								(mosaic-pdf . burnish-export-mosaic-pdf)
-								(ia-presenter . burnish-export-ia-presenter))))
+								(ia-presenter . burnish-export-ia-presenter)))
   :config
   (defun burnish-export-typst-pdf ()
     "Export Org file to Typst PDF and view."
@@ -2106,6 +2106,16 @@ body content wrapped in a #+begin_note ... #+end_note block."
   (ox-ia-presenter-document-directory
    "~/Library/Mobile Documents/iCloud~net~ia~presenter/Documents"))
 
+(use-package ox-talk-handout
+  :ensure nil
+  :after ox)
+
+(use-package ox-talk-slides
+    :ensure nil
+    :after ox)
+
+(require 'rlr-talk-scaffold)
+
 (defun formatted-copy ()
   "Export region to HTML, and copy it to the clipboard."
   (interactive)
@@ -2202,6 +2212,23 @@ The file lives in the system temp directory and is deleted when Emacs exits."
     (add-hook 'kill-emacs-hook
 		(lambda () (ignore-errors (delete-file tmp))))
     (browse-url-of-file tmp)))
+
+(defun rlr/dired-org-export-html-to-browser ()
+  "Export the org file at point in Dired to HTML and open it in the browser."
+  (interactive)
+  (let ((file (dired-get-file-for-visit)))
+    (when (file-directory-p file)
+      (user-error "Point is on a directory, not an org file"))
+    (unless (string-equal (file-name-extension file) "org")
+      (user-error "File at point is not an .org file: %s" file))
+    (let* ((existing-buf (get-file-buffer file))
+           (buf (or existing-buf (find-file-noselect file))))
+      (unwind-protect
+          (with-current-buffer buf
+            (rlr/org-export-html-to-browser))
+        ;; Clean up the buffer if it wasn't already open
+        (unless existing-buf
+          (kill-buffer buf))))))
 
 (major-mode-hydra-define org-mode
   (:quit-key "q")
@@ -3446,9 +3473,10 @@ Calling this again on an already-watched buffer stops the old watcher first."
    (("d" crux-open-with "Open in default program")
     ("." dired-omit-mode "Show hidden files")
     ("p" xah-copy-file-path "Copy filename and path")
-    ("n" dired-toggle-read-only "edit Filenames")
+    ("n" dired-toggle-read-only "edit filenames")
     ("c" tex-clean "clean aux")
-    ("C" tex-clean-all "clean all"))))
+    ("C" tex-clean-all "clean all")
+    ("v" rlr/dired-org-export-html-to-browser "view in browser"))))
 
 (major-mode-hydra-define mu4e-main-mode
   (:quit-key "q")

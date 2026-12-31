@@ -2629,7 +2629,7 @@ Export exam data files to Typst
   								(latex-pdf . burnish-export-latex-pdf)
   								(typst-pdf . burnish-export-typst-pdf)
   								(mosaic-pdf . burnish-export-mosaic-pdf)
-  								(ia-presenter . burnish-export-ia-presenter))))
+  								(ia-presenter . burnish-export-ia-presenter)))
     :config
     (defun burnish-export-typst-pdf ()
       "Export Org file to Typst PDF and view."
@@ -3305,6 +3305,20 @@ Settings for Canvas API
      "~/Library/Mobile Documents/iCloud~net~ia~presenter/Documents"))
 #+end_src
 
+#+begin_src emacs-lisp
+(use-package ox-talk-handout
+  :ensure nil
+  :after ox)
+#+end_src
+
+#+begin_src emacs-lisp
+  (use-package ox-talk-slides
+    :ensure nil
+    :after ox)
+
+(require 'rlr-talk-scaffold)
+#+end_src
+
 ** Copy Org Rich Text
 
 From [[https://kitchingroup.cheme.cmu.edu/blog/2016/06/16/Copy-formatted-org-mode-text-from-Emacs-to-other-applications/][Copy formatted org-mode text from Emacs to other applications]]
@@ -3417,6 +3431,27 @@ View Org file in the default browser.
 		(lambda () (ignore-errors (delete-file tmp))))
       (browse-url-of-file tmp)))
 #+end_src
+
+#+begin_src emacs-lisp
+(defun rlr/dired-org-export-html-to-browser ()
+  "Export the org file at point in Dired to HTML and open it in the browser."
+  (interactive)
+  (let ((file (dired-get-file-for-visit)))
+    (when (file-directory-p file)
+      (user-error "Point is on a directory, not an org file"))
+    (unless (string-equal (file-name-extension file) "org")
+      (user-error "File at point is not an .org file: %s" file))
+    (let* ((existing-buf (get-file-buffer file))
+           (buf (or existing-buf (find-file-noselect file))))
+      (unwind-protect
+          (with-current-buffer buf
+            (rlr/org-export-html-to-browser))
+        ;; Clean up the buffer if it wasn't already open
+        (unless existing-buf
+          (kill-buffer buf))))))
+#+end_src
+
+
 
 ** Org Mode Hydra
 
@@ -5213,9 +5248,10 @@ Helper functions (open links in a new tab, toggle images, Safari page in EWW, EW
      (("d" crux-open-with "Open in default program")
       ("." dired-omit-mode "Show hidden files")
       ("p" xah-copy-file-path "Copy filename and path")
-      ("n" dired-toggle-read-only "edit Filenames")
+      ("n" dired-toggle-read-only "edit filenames")
       ("c" tex-clean "clean aux")
-      ("C" tex-clean-all "clean all"))))
+      ("C" tex-clean-all "clean all")
+      ("v" rlr/dired-org-export-html-to-browser "view in browser"))))
 #+end_src
 
 *** CSS Mode
